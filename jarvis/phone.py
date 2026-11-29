@@ -464,7 +464,7 @@ a{color:var(--acc)}
 </div>
 <p class="warn">These links control your laptop. Don't share them or the QR codes. To cancel old
 links, delete data\\phone_token.txt and restart Jarvis. If the phone can't connect at home, check
-{{IP}} is reachable on your Wi-Fi. Nothing works while the laptop is asleep or the lid is shut.</p>
+{{IP}} is reachable on your Wi-Fi. Nothing works while the laptop is asleep. On the charger it stays awake, even with the lid shut.</p>
 </body></html>"""
 
 AWAY_ON = """<div class="card"><h2>Anywhere</h2><div class="tag">4G, school, any Wi-Fi, through Tailscale</div>
