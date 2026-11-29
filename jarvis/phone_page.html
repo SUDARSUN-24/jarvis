@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05080d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Jarvis</title>
+<style>
+:root{--bg:#05080d;--card:#0b1520;--card2:#0f1d2b;--line:#14344c;--fg:#e6f6ff;--dim:#8fb3c9;
+--acc:#22d3ee;--acc2:#0e7490;--ok:#34d399;--no:#f87171;--warn:#fbbf24}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
+font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{display:flex;flex-direction:column;height:100dvh;width:100%;max-width:640px;margin:0 auto;overflow-x:hidden}
+header{display:flex;align-items:center;gap:12px;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.ring{width:34px;height:34px;border-radius:50%;border:3px solid var(--acc2);position:relative;flex:none}
+.ring::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 12px var(--acc)}
+.ring.busy{animation:spin 1.2s linear infinite;border-top-color:var(--acc)}
+.ring.off::after{background:#475569;box-shadow:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.title{font-weight:700;letter-spacing:.14em;color:var(--acc);font-size:15px}
+.sub{color:var(--dim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head-txt{min-width:0;flex:1}
+#feed{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:85%;padding:9px 13px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word}
+.you{align-self:flex-end;background:var(--acc2);border-bottom-right-radius:4px}
+.jarvis{align-self:flex-start;background:var(--card2);border:1px solid var(--line);border-bottom-left-radius:4px}
+.note{align-self:center;color:var(--dim);font-size:13px;text-align:center}
+.meta{display:block;font-size:11px;color:var(--dim);margin-top:3px}
+.you .meta{color:#bae6fd}
+.empty{margin:auto;color:var(--dim);text-align:center;padding:24px}
+#confirm{display:none;margin:0 16px 10px;padding:14px;border-radius:14px;background:#1c1606;border:1px solid var(--warn)}
+#confirm.show{display:block}
+#confirm b{display:block;margin-bottom:6px}
+#confirm code{display:block;font-size:12px;color:var(--dim);white-space:pre-wrap;word-break:break-all;margin-bottom:10px;max-height:120px;overflow:auto}
+.row{display:flex;gap:10px}
+.row button{flex:1}
+button{font:inherit;color:var(--fg);background:var(--card2);border:1px solid var(--line);border-radius:12px;
+padding:11px 8px;min-height:44px;cursor:pointer}
+button:active{transform:scale(.97);background:var(--line)}
+.yes{background:#064e3b;border-color:var(--ok)}.nob{background:#450a0a;border-color:var(--no)}
+#pad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:0 16px 10px}
+#pad button{min-width:0;font-size:12px;padding:8px 2px;display:flex;flex-direction:column;align-items:center;gap:2px}
+#pad .i{font-size:19px;line-height:1}
+#pad.hide{display:none}
+form{display:flex;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg)}
+textarea{flex:1;min-width:0;resize:none;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);
+border-radius:14px;padding:10px 12px;height:46px;max-height:120px}
+textarea:focus{outline:none;border-color:var(--acc)}
+.send{background:var(--acc2);border-color:var(--acc);min-width:64px}
+.mic{min-width:48px;font-size:18px;padding:0 6px}
+.mic.rec{background:#450a0a;border-color:var(--no);color:#fecaca;animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(248,113,113,.25)}}
+.opts{display:flex;gap:16px;padding:0 16px 8px;color:var(--dim);font-size:13px;flex-wrap:wrap}
+.opts label{display:flex;gap:6px;align-items:center}
+.opts a{color:var(--dim);margin-left:auto}
+#shot{position:fixed;inset:0;background:#000;display:none;flex-direction:column;z-index:5;
+padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#shot.show{display:flex}
+.sbar,.tools{display:flex;gap:6px;padding:8px;align-items:center;overflow-x:auto;flex:none}
+.sbar button,.tools button{min-height:40px;padding:6px 10px;font-size:14px;flex:none}
+.sbar .grow{flex:1}
+#live.on{border-color:var(--ok);color:var(--ok)}
+#mode{border-color:var(--acc);min-width:96px}
+#zl{color:var(--dim);font-size:13px;min-width:26px;text-align:center}
+.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));overflow:visible}
+.tools button{min-width:0;padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools .gl{grid-column:1/-1;color:var(--dim);font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin:2px 0 -2px}
+#view{flex:1;min-height:0;overflow:hidden;display:flex;touch-action:none;background:#000;overscroll-behavior:none}
+@media (orientation:landscape) and (max-height:560px){
+  /* phone sideways: the picture takes the full height, the buttons sit in a column on the right */
+  #shot.show{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,30%);
+    grid-template-rows:auto auto auto minmax(0,1fr);
+    grid-template-areas:"view sbar" "view hint" "view kb" "view tools";
+    padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+  #view{grid-area:view}
+  .sbar{grid-area:sbar;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
+  .sbar .grow{display:none}#shotClose{order:1}#zout,#zl,#zin{order:2}
+  .sbar button{min-width:0;padding:6px 4px}#mode{min-width:0}#zl{align-self:center}
+  #hint{grid-area:hint;padding-top:4px}#kb{grid-area:kb}
+  .tools{grid-area:tools;overflow-y:auto;align-content:start;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tools button{min-height:38px}
+}
+#stage{position:relative;margin:auto;flex:none;width:100%}
+#shotImg{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none;
+-webkit-touch-callout:none;-webkit-user-drag:none}
+.dot{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;
+border:2px solid var(--acc);background:rgba(34,211,238,.3);pointer-events:none;animation:pop .6s ease-out forwards}
+.dot.start{animation:none;border-color:var(--warn);background:rgba(251,191,36,.3)}
+@keyframes pop{from{transform:scale(.4);opacity:1}to{transform:scale(1.6);opacity:0}}
+#hint{color:var(--dim);font-size:12px;line-height:16px;padding:0 10px 4px;flex:none;min-height:36px}
+#kb{display:none;gap:6px;padding:0 8px 8px;flex:none}
+#kb.show{display:flex}
+#kb input{flex:1;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);
+border-radius:12px;padding:9px 12px;min-width:0}
+#kb input:focus{outline:none;border-color:var(--acc)}
+#nokey{display:none;margin:auto;padding:24px;text-align:center;color:var(--dim)}
+#nokey b{color:var(--fg)}
+</style>
+</head>
+<body>
+<header>
+  <div class="ring off" id="ring"></div>
+  <div class="head-txt"><div class="title">J.A.R.V.I.S</div><div class="sub" id="sub">Connecting…</div></div>
+</header>
+<div id="nokey"><b>Not connected yet.</b><br><br>On the laptop, right-click Jarvis and choose
+<b>Connect phone</b> (or say "Hey Jarvis, connect my phone"), then scan the QR code.</div>
+<div id="feed"><div class="empty" id="empty">Ask anything, or tap a button below.<br>
+Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “ask Claude …”, “message Mum on LINE …”.</div></div>
+<div id="confirm"><b id="cq"></b><code id="cd"></code>
+  <div class="row"><button class="yes" id="cyes">Yes</button><button class="nob" id="cno">No</button></div></div>
+<div id="pad">
+  <button data-a="play_pause"><span class="i">⏯</span>Play</button>
+  <button data-a="next"><span class="i">⏭</span>Next</button>
+  <button data-a="vol_down"><span class="i">🔉</span>Vol −</button>
+  <button data-a="vol_up"><span class="i">🔊</span>Vol +</button>
+  <button data-a="mute"><span class="i">🔇</span>Mute</button>
+  <button id="screenBtn"><span class="i">🖥</span>Control</button>
+  <button data-a="stop_talking" title="Stop talking, or stop the task Jarvis is doing"><span class="i">✋</span>Stop</button>
+  <button data-a="listen"><span class="i">🎙</span>Listen</button>
+  <button data-a="lock"><span class="i">🔒</span>Lock</button>
+  <button data-a="sleep" data-ask="Put the laptop to sleep? The phone will lose the connection until it wakes."><span class="i">🌙</span>Sleep</button>
+</div>
+<div class="opts">
+  <label><input type="checkbox" id="speak"> Speak on laptop</label>
+  <label><input type="checkbox" id="readout"> Read replies here</label>
+  <a href="#" id="padToggle">Hide buttons</a>
+</div>
+<form id="f" autocomplete="off">
+  <textarea id="t" placeholder="Message Jarvis…" rows="1" enterkeyhint="send"></textarea>
+  <button class="mic" type="button" id="mic" aria-label="Talk to Jarvis">🎙</button>
+  <button class="send" type="submit">Send</button>
+</form>
+<div id="shot">
+  <div class="sbar">
+    <button id="live" title="Keep the picture updating">● Live</button>
+    <button id="mode" title="What a tap does">Tap: Click</button>
+    <button id="zout" aria-label="Zoom out">−</button><span id="zl">1×</span><button id="zin" aria-label="Zoom in">+</button>
+    <span class="grow"></span>
+    <button id="shotClose" aria-label="Close">✕</button>
+  </div>
+  <div id="view"><div id="stage"><img id="shotImg" alt="Laptop screen" draggable="false"></div></div>
+  <div id="hint">Tap to click · swipe to scroll · hold to right-click</div>
+  <form id="kb" autocomplete="off"><input id="kbIn" placeholder="Type on the laptop…" enterkeyhint="send">
+    <button type="submit">Type</button></form>
+  <div class="tools">
+    <div class="gl">Tabs</div>
+    <button data-key="ctrl+shift+tab" title="Previous tab">◀ Tab</button>
+    <button data-key="ctrl+tab" title="Next tab">Tab ▶</button>
+    <button data-key="ctrl+t" title="New tab">＋ Tab</button>
+    <button data-key="ctrl+w" title="Close tab">✕ Tab</button>
+    <button data-key="alt+left" title="Back">← Back</button>
+    <button data-key="alt+right" title="Forward">Fwd →</button>
+    <button data-key="f5" title="Reload">↻</button>
+    <div class="gl">Windows</div>
+    <button data-key="win+tab" title="Show all windows, then tap one">▦ All</button>
+    <button data-key="alt+tab" title="Switch to the last window">Alt+Tab</button>
+    <button data-key="win+d" title="Show the desktop">Desk</button>
+    <button data-key="win" title="Start menu">⊞ Start</button>
+    <button data-key="alt+f4" data-ask="Close the window that's in front?" title="Close window">✕ Win</button>
+    <div class="gl">Keys</div>
+    <button id="kbBtn">⌨ Type</button>
+    <button data-key="enter">↵ Enter</button><button data-key="backspace">⌫</button>
+    <button data-key="esc">Esc</button><button data-key="space">Space</button>
+  </div>
+</div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+  const openControl = /open=control/.test(location.hash);  // a bookmark straight to Control
+  const m = location.hash.match(/k=([\w-]+)/);
+  if (m) { store.set('jarvisKey', m[1]); history.replaceState(null, '', location.pathname); }
+  const key = (m && m[1]) || store.get('jarvisKey');
+  let after = 0, failing = 0, lastConfirm = null, busy = false, shotUrl = null, away = false;
+  for (const id of ['speak', 'readout']) {
+    $(id).checked = store.get('opt_' + id) === '1';
+    $(id).onchange = () => store.set('opt_' + id, $(id).checked ? '1' : '0');
+  }
+  if (store.get('padHidden') === '1') { $('pad').classList.add('hide'); $('padToggle').textContent = 'Show buttons'; }
+  $('padToggle').onclick = e => {
+    e.preventDefault();
+    const h = $('pad').classList.toggle('hide');
+    $('padToggle').textContent = h ? 'Show buttons' : 'Hide buttons';
+    store.set('padHidden', h ? '1' : '0');
+  };
+  if (!key) {
+    $('nokey').style.display = 'block';
+    for (const id of ['feed', 'pad', 'f']) $(id).style.display = 'none';
+    document.querySelector('.opts').style.display = 'none';
+    $('sub').textContent = 'Not paired';
+    return;
+  }
+  const api = (path, body) => fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: Object.assign({'X-Key': key}, body ? {'Content-Type': 'application/json'} : {}),
+    body: body ? JSON.stringify(body) : undefined, cache: 'no-store'
+  });
+  function addMsg(who, text, meta) {
+    $('empty') && $('empty').remove();
+    const d = document.createElement('div');
+    d.className = 'msg ' + who;
+    d.textContent = text;
+    if (meta) { const s = document.createElement('span'); s.className = 'meta'; s.textContent = meta; d.appendChild(s); }
+    const feed = $('feed');
+    const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80;
+    feed.appendChild(d);
+    if (atBottom || who === 'you') feed.scrollTop = feed.scrollHeight;
+  }
+  function speakHere(text) {
+    if (!$('readout').checked || !('speechSynthesis' in window)) return;
+    try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch (e) {}
+  }
+  const VIA = {voice: 'said out loud', typed: 'typed on laptop', phone: 'from phone', 'phone-speak': 'from phone'};
+  let first = true;
+  async function poll() {
+    try {
+      const r = await api('/api/state?after=' + after);
+      if (r.status === 401 || r.status === 429) {
+        $('sub').textContent = r.status === 429 ? 'Too many wrong keys. Wait a minute.' : 'This link is out of date: scan the QR code again.';
+        $('ring').className = 'ring off'; failing = 1; return setTimeout(poll, 5000);
+      }
+      const s = await r.json();
+      failing = 0;
+      for (const msg of s.messages) {
+        after = Math.max(after, msg.id);
+        if (msg.who === 'you') addMsg('you', msg.text, msg.t + (VIA[msg.via] ? ' · ' + VIA[msg.via] : ''));
+        else if (msg.who === 'note') addMsg('note', msg.text);
+        else { addMsg('jarvis', msg.text, msg.t); if (!first) speakHere(msg.text); }
+      }
+      first = false;
+      away = !!s.remote;  // through Tailscale, maybe on mobile data: lighter pictures
+      busy = ['thinking', 'working', 'listening', 'transcribing', 'speaking'].includes(s.state);
+      $('ring').className = 'ring' + (busy ? ' busy' : '');
+      $('sub').textContent = s.status || ({thinking: 'Thinking…', working: 'Working…', listening: 'Listening…',
+        transcribing: 'Listening…', speaking: 'Speaking…'}[s.state] || (away ? 'Online · away from home' : 'Online'));
+      const c = s.confirm;
+      if (c && (!lastConfirm || lastConfirm !== c.id)) {
+        lastConfirm = c.id; $('cq').textContent = c.question; $('cd').textContent = c.detail || '';
+        $('cd').style.display = c.detail ? 'block' : 'none'; $('confirm').classList.add('show');
+        if (navigator.vibrate) navigator.vibrate(150);
+      } else if (!c) { lastConfirm = null; $('confirm').classList.remove('show'); }
+    } catch (e) {
+      failing++;
+      $('ring').className = 'ring off';
+      $('sub').textContent = failing > 2 ? 'Can’t reach the laptop. Same Wi-Fi? Is Jarvis running?' : 'Reconnecting…';
+    }
+    setTimeout(poll, document.hidden ? 4000 : (busy ? 700 : 1300));
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  async function answer(yes) {
+    const id = lastConfirm; if (!id) return;
+    $('confirm').classList.remove('show');
+    await api('/api/confirm', {id, yes}).catch(() => {});
+  }
+  $('cyes').onclick = () => answer(true);
+  $('cno').onclick = () => answer(false);
+  $('f').onsubmit = async e => {
+    e.preventDefault();
+    const text = $('t').value.trim(); if (!text) return;
+    $('t').value = ''; $('t').style.height = '';
+    try {
+      const r = await api('/api/ask', {text, speak: $('speak').checked});
+      if (!r.ok) addMsg('note', 'Couldn’t send that. Try again.');
+    } catch (err) { addMsg('note', 'Couldn’t reach the laptop.'); }
+  };
+  // ----- talk from the phone: record here, the laptop's Whisper turns it into words -----
+  let rec = null, recTimer = null;
+  const canRec = window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder;
+  $('mic').onclick = async () => {
+    if (rec) { rec.stop(); return; }
+    if (!canRec) {
+      addMsg('note', window.isSecureContext ? 'This browser can’t record audio. Use the keyboard’s mic instead.'
+        : 'The mic button needs the secure Anywhere link (https://…). On the laptop, open the pairing page and scan the Anywhere code.');
+      return;
+    }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); }
+    catch (e) { addMsg('note', 'The microphone is blocked. Allow it for this page in the browser settings.'); return; }
+    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm']
+      .find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    const chunks = [];
+    const r = rec = new MediaRecorder(stream, type ? {mimeType: type} : undefined);
+    r.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    r.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      clearTimeout(recTimer);
+      rec = null; $('mic').classList.remove('rec'); $('mic').textContent = '🎙';
+      const mime = (r.mimeType || type || 'audio/webm').split(';')[0];
+      const blob = new Blob(chunks, {type: mime});
+      if (blob.size < 800) { addMsg('note', 'That was too short. Tap 🎙, talk, then tap ■.'); return; }
+      $('sub').textContent = 'Understanding…';
+      try {
+        const res = await fetch('/api/voice', {method: 'POST', cache: 'no-store', body: blob,
+          headers: {'X-Key': key, 'Content-Type': mime, 'X-Speak': $('speak').checked ? '1' : '0'}});
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) addMsg('note', j.error || 'Couldn’t send the recording.');
+        else if (!j.text) addMsg('note', 'I didn’t catch any words. Try again?');
+      } catch (e) { addMsg('note', 'Couldn’t reach the laptop.'); }
+    };
+    r.start();
+    $('mic').classList.add('rec'); $('mic').textContent = '■';
+    if (navigator.vibrate) navigator.vibrate(40);
+    recTimer = setTimeout(() => { if (rec === r) r.stop(); }, 60000);
+  };
+  $('t').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('f').requestSubmit(); }
+  });
+  $('t').addEventListener('input', () => { $('t').style.height = ''; $('t').style.height = Math.min($('t').scrollHeight, 120) + 'px'; });
+  document.querySelectorAll('#pad button[data-a]').forEach(b => b.onclick = async () => {
+    if (b.dataset.ask && !window.confirm(b.dataset.ask)) return;
+    try {
+      const r = await api('/api/action', {name: b.dataset.a});
+      const j = await r.json();
+      addMsg('note', j.ok ? (j.result || 'Done.') : ('Failed: ' + (j.error || r.status)));
+    } catch (e) { addMsg('note', 'Couldn’t reach the laptop.'); }
+  });
+  // ----- screen view with remote touch -----
+  const MODES = [['click', 'Tap: Click'], ['double', 'Tap: Double'], ['right', 'Tap: Right'], ['drag', 'Tap: Drag']];
+  let modeIdx = 0, zoom = 1, live = store.get('live') !== '0', shotOpen = false, loading = false;
+  let refreshTimer = null, dragStart = null, shotErrors = 0;
+  const hint = t => { $('hint').textContent = t; };
+  const defaultHint = () => hint(MODES[modeIdx][0] === 'drag'
+    ? 'Drag: slide your finger from where to pick up to where to drop'
+    : 'Tap to ' + {click: 'click', double: 'double-click', right: 'right-click'}[MODES[modeIdx][0]]
+      + ' · swipe to scroll · hold to right-click · two fingers to zoom'
+      + (innerHeight > innerWidth ? ' · turn your phone sideways for a bigger view' : ''));
+  function setLive(on) { live = on; store.set('live', on ? '1' : '0'); $('live').classList.toggle('on', on); if (on) loadShot(); }
+  async function loadShot() {
+    if (!shotOpen || loading) return;
+    loading = true; clearTimeout(refreshTimer);
+    try {
+      const big = zoom > 1.5 ? (away ? 1600 : 2000) : (away ? 1024 : 1280);
+      const r = await api('/api/screen?max=' + big + '&q=' + (live ? (away ? 45 : 60) : (away ? 70 : 80)));
+      if (!r.ok) throw new Error(r.status);
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const img = new Image(); img.src = url; await img.decode().catch(() => {});
+      const first = !$('shotImg').naturalWidth;
+      $('shotImg').src = url;
+      if (shotUrl) URL.revokeObjectURL(shotUrl);
+      shotUrl = url; shotErrors = 0;
+      if (first) layout();
+    } catch (e) {
+      if (++shotErrors >= 3) { hint('Can’t get the screen. Same Wi-Fi? Is the laptop awake?'); setLive(false); }
+    }
+    loading = false;
+    if (shotOpen && live) refreshTimer = setTimeout(loadShot, document.hidden ? 3000 : (away ? 800 : 500));
+  }
+  const soon = (ms = 350) => { clearTimeout(refreshTimer); refreshTimer = setTimeout(loadShot, ms); };
+  function layout() {
+    // At 1x the whole laptop screen fits (width and height); zooming multiplies that.
+    const view = $('view'), im = $('shotImg');
+    const ratio = im.naturalWidth && im.naturalHeight ? im.naturalWidth / im.naturalHeight : 16 / 10;
+    const fit = Math.min(view.clientWidth, view.clientHeight * ratio);
+    $('stage').style.width = Math.floor(fit * zoom) + 'px';
+  }
+  function setZoom(z, ax, ay) {
+    // Zoom keeping the point at screen position (ax, ay) where it is (default: the middle).
+    const view = $('view'), vr = view.getBoundingClientRect();
+    if (ax === undefined) { ax = vr.left + vr.width / 2; ay = vr.top + vr.height / 2; }
+    const s0 = $('stage').getBoundingClientRect();
+    const fx = (ax - s0.left) / s0.width, fy = (ay - s0.top) / s0.height;
+    zoom = Math.min(4, Math.max(1, Math.round(z * 10) / 10));
+    $('zl').textContent = (Math.round(zoom * 10) / 10) + '×';
+    layout();
+    panTo(fx, fy, ax, ay);
+  }
+  function panTo(fx, fy, ax, ay) {
+    // Scroll the zoomed picture so its point (fx, fy) sits under screen position (ax, ay).
+    const view = $('view'), s = $('stage').getBoundingClientRect();
+    view.scrollLeft += (s.left + fx * s.width) - ax;
+    view.scrollTop += (s.top + fy * s.height) - ay;
+  }
+  addEventListener('resize', () => { if (shotOpen) { layout(); defaultHint(); } });
+  function mark(p, cls) {
+    const d = document.createElement('div'); d.className = 'dot' + (cls ? ' ' + cls : '');
+    d.style.left = (p.x * 100) + '%'; d.style.top = (p.y * 100) + '%';
+    $('stage').appendChild(d); if (!cls) setTimeout(() => d.remove(), 650);
+    return d;
+  }
+  async function touch(body) {
+    try {
+      const r = await api('/api/pointer', body);
+      if (!r.ok) { const j = await r.json().catch(() => ({})); hint('Didn’t work: ' + (j.error || r.status)); }
+    } catch (e) { hint('Couldn’t reach the laptop.'); }
+    soon();
+  }
+  function pointFrom(e) {
+    const r = $('shotImg').getBoundingClientRect();
+    return {x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height};
+  }
+  function onTap(el, fn) {
+    // Fire when the finger lifts without moving. Phone browsers sometimes drop the click that
+    // should follow a tap (e.g. right after a swipe on the picture); click still covers keyboards.
+    let st = null, last = 0;
+    el.addEventListener('pointerdown', e => { st = {x: e.clientX, y: e.clientY, id: e.pointerId}; });
+    el.addEventListener('pointercancel', () => { st = null; });
+    el.addEventListener('pointerup', e => {
+      const ok = st && st.id === e.pointerId && Math.hypot(e.clientX - st.x, e.clientY - st.y) < 12;
+      st = null;
+      if (ok) { last = performance.now(); fn(e); last = performance.now(); }
+    });
+    // Handled already: stop the browser's own click, which could land on whatever is
+    // underneath once this button is gone (closing Control right over the Lock button).
+    el.addEventListener('touchend', e => { if (performance.now() - last < 60) e.preventDefault(); }, {passive: false});
+    el.addEventListener('click', e => { if (performance.now() - last > 700) fn(e); });
+  }
+  const clamp01 = p => ({x: Math.min(1, Math.max(0, p.x)), y: Math.min(1, Math.max(0, p.y))});
+  const inside = p => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+  const refreshNow = () => { if (!loading) { clearTimeout(refreshTimer); loadShot(); } };
+  // Swipes: finger movement is gathered and sent as one scroll per round trip, so a fast
+  // swipe never piles up a queue of requests.
+  let swipe = {dx: 0, dy: 0, p: null}, swiping = false;
+  function queueSwipe(p, dx, dy) {
+    swipe.dx += dx; swipe.dy += dy; swipe.p = p;
+    if (!swiping) sendSwipe();
+  }
+  async function sendSwipe() {
+    if (Math.abs(swipe.dx) < .002 && Math.abs(swipe.dy) < .002) return;
+    const body = {action: 'swipe', x: swipe.p.x, y: swipe.p.y, dx: swipe.dx, dy: swipe.dy};
+    swipe.dx = 0; swipe.dy = 0; swiping = true;
+    try {
+      const r = await api('/api/pointer', body);
+      if (!r.ok) { const j = await r.json().catch(() => ({})); hint('Didn’t work: ' + (j.error || r.status)); }
+    } catch (e) { hint('Couldn’t reach the laptop.'); }
+    swiping = false;
+    refreshNow();
+    sendSwipe();
+  }
+  // One finger works the laptop (tap, hold, swipe, drag); two fingers zoom and move the picture.
+  const view = $('view'), img = $('shotImg'), fingers = new Map();
+  let g = null, holdTimer = null;
+  view.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('gesturestart', e => { if (shotOpen) e.preventDefault(); });
+  const two = () => {
+    const [a, b] = [...fingers.values()];
+    return {d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2};
+  };
+  view.addEventListener('pointerdown', e => {
+    if (!img.naturalWidth) return;
+    // Touch is captured by the browser already; capturing it again swallows the next button tap.
+    if (e.pointerType === 'mouse') try { view.setPointerCapture(e.pointerId); } catch (err) {}
+    fingers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    clearTimeout(holdTimer);
+    if (fingers.size === 1) {
+      const p = pointFrom(e);
+      g = {kind: 'one', sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, p, moved: false,
+        held: false, axis: null, trail: [{t: performance.now(), x: e.clientX, y: e.clientY}], startDot: null};
+      if (inside(p)) holdTimer = setTimeout(() => {
+        if (!g || g.kind !== 'one' || g.moved) return;
+        g.held = true;
+        if (navigator.vibrate) navigator.vibrate(30);
+        mark(p); touch({action: 'right', x: p.x, y: p.y});
+      }, 550);
+    } else if (fingers.size === 2) {
+      if (g && g.startDot) g.startDot.remove();
+      const t = two(), s = $('stage').getBoundingClientRect();
+      g = {kind: 'two', d0: t.d, z0: zoom, fx: (t.mx - s.left) / s.width, fy: (t.my - s.top) / s.height};
+    } else g = {kind: 'none'};
+  });
+  view.addEventListener('pointermove', e => {
+    if (!fingers.has(e.pointerId) || !g) return;
+    fingers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    if (g.kind === 'two' && fingers.size === 2) {
+      const t = two();
+      const z = Math.min(4, Math.max(1, g.z0 * t.d / g.d0));
+      if (Math.abs(z - zoom) >= .05) {
+        zoom = z; $('zl').textContent = (Math.round(zoom * 10) / 10) + '×'; layout();
+      }
+      panTo(g.fx, g.fy, t.mx, t.my);
+      return;
+    }
+    if (g.kind !== 'one') return;
+    const mode = MODES[modeIdx][0];
+    if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 10) {
+      g.moved = true; clearTimeout(holdTimer);
+      g.axis = Math.abs(e.clientX - g.sx) > Math.abs(e.clientY - g.sy) ? 'x' : 'y';
+      if (mode === 'drag') { g.startDot = mark(clamp01(g.p), 'start'); hint('Let go where you want to drop it'); }
+      else hint(g.axis === 'y' ? 'Scrolling…' : 'Scrolling sideways…');
+      g.lx = g.sx; g.ly = g.sy;
+    }
+    if (g.moved && mode !== 'drag') {
+      const r = img.getBoundingClientRect();
+      const dx = g.axis === 'x' ? (e.clientX - g.lx) / r.width : 0;
+      const dy = g.axis === 'y' ? (e.clientY - g.ly) / r.height : 0;
+      queueSwipe(clamp01(g.p), dx, dy);
+    }
+    g.lx = e.clientX; g.ly = e.clientY;
+    g.trail.push({t: performance.now(), x: e.clientX, y: e.clientY});
+    if (g.trail.length > 12) g.trail.shift();
+  });
+  function lift(e, cancelled) {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.delete(e.pointerId);
+    const was = g;
+    if (fingers.size) { if (g && g.kind === 'two') g = {kind: 'none'}; return; }
+    g = null; clearTimeout(holdTimer);
+    if (!was || was.kind !== 'one' || cancelled) {
+      if (was && was.startDot) was.startDot.remove();
+      if (was && was.kind === 'two') { layout(); if (zoom > 1.5) soon(50); }
+      return;
+    }
+    if (was.held) return;
+    const mode = MODES[modeIdx][0], p = was.p;
+    if (was.moved) {
+      if (mode === 'drag') {
+        was.startDot && was.startDot.remove();
+        const end = clamp01(pointFrom(e));
+        mark(end); touch({action: 'drag', x: clamp01(p).x, y: clamp01(p).y, x2: end.x, y2: end.y});
+        defaultHint(); return;
+      }
+      // A flick keeps scrolling a little, like a phone.
+      const tr = was.trail, a = tr.find(s => performance.now() - s.t < 120) || tr[tr.length - 1], b = tr[tr.length - 1];
+      const dt = Math.max(16, b.t - a.t), r = img.getBoundingClientRect();
+      const v = was.axis === 'y' ? (b.y - a.y) / dt : (b.x - a.x) / dt;  // px per ms
+      if (Math.abs(v) > .5 && performance.now() - b.t < 80) {
+        const extra = Math.max(-1.5, Math.min(1.5, v * 220 / (was.axis === 'y' ? r.height : r.width)));
+        queueSwipe(clamp01(p), was.axis === 'x' ? extra : 0, was.axis === 'y' ? extra : 0);
+      }
+      soon(400); defaultHint(); return;
+    }
+    if (!inside(p)) return;
+    if (mode === 'drag') {  // also works as two taps: where to pick up, then where to drop
+      if (!dragStart) { dragStart = {p, el: mark(p, 'start')}; hint('Now tap where to drop it, or slide your finger'); return; }
+      const s = dragStart; dragStart = null; s.el.remove(); mark(p);
+      touch({action: 'drag', x: s.p.x, y: s.p.y, x2: p.x, y2: p.y}); defaultHint(); return;
+    }
+    mark(p); touch({action: mode, x: p.x, y: p.y});
+  }
+  view.addEventListener('pointerup', e => lift(e, false));
+  view.addEventListener('pointercancel', e => lift(e, true));
+  onTap($('mode'), () => {
+    modeIdx = (modeIdx + 1) % MODES.length; $('mode').textContent = MODES[modeIdx][1];
+    if (dragStart) { dragStart.el.remove(); dragStart = null; }
+    defaultHint();
+  });
+  onTap($('zin'), () => setZoom(zoom + 1));
+  onTap($('zout'), () => setZoom(zoom - 1));
+  onTap($('live'), () => setLive(!live));
+  async function sendKey(keys) {
+    try { const r = await api('/api/key', {keys}); if (!r.ok) hint('That key didn’t work.'); }
+    catch (e) { hint('Couldn’t reach the laptop.'); }
+    soon();
+  }
+  document.querySelectorAll('#shot [data-key]').forEach(b => onTap(b, () => {
+    if (b.dataset.ask && !window.confirm(b.dataset.ask)) return;
+    sendKey(b.dataset.key);
+  }));
+  onTap($('kbBtn'), () => { const on = $('kb').classList.toggle('show'); layout(); if (on) $('kbIn').focus(); });
+  $('kb').onsubmit = async e => {
+    e.preventDefault();
+    const text = $('kbIn').value; if (!text) { sendKey('enter'); return; }
+    $('kbIn').value = '';
+    try { const r = await api('/api/type', {text}); if (!r.ok) hint('Couldn’t type that.'); }
+    catch (err) { hint('Couldn’t reach the laptop.'); }
+    soon();
+  };
+  $('screenBtn').onclick = () => {
+    shotOpen = true; $('shot').classList.add('show'); layout(); setLive(live); defaultHint(); loadShot();
+  };
+  onTap($('shotClose'), () => {
+    shotOpen = false; clearTimeout(refreshTimer); $('shot').classList.remove('show');
+    $('kb').classList.remove('show'); if (dragStart) { dragStart.el.remove(); dragStart = null; }
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && shotOpen) loadShot(); });
+  if (openControl) $('screenBtn').click();
+  poll();
+})();
+</script>
+</body>
+</html>

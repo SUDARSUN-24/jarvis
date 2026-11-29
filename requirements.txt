@@ -1,0 +1,25 @@
+google-genai>=1.30
+faster-whisper>=1.1
+openwakeword==0.6.0
+onnxruntime>=1.18
+sounddevice>=0.4.6
+numpy>=1.26
+scipy>=1.11
+edge-tts>=7.0
+miniaudio>=1.60
+mss>=9.0
+pillow>=10.0
+pyautogui>=0.9.54
+pygetwindow>=0.0.9
+pyperclip>=1.8
+pystray>=0.19
+send2trash>=1.8
+psutil>=5.9
+rapidfuzz>=3.0
+keyboard>=0.13.5
+python-dotenv>=1.0
+ddgs>=9.0
+winotify>=1.1
+pytest>=8.0
+qrcode>=8.0  # QR code for connecting the phone
+playwright==1.55.0  # drives Jarvis's own Chrome window (uses the installed Chrome, no browser download)

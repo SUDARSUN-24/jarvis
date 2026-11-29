@@ -1,0 +1,14 @@
+{
+  "user_name": "",
+  "voice": "en-GB-RyanNeural",
+  "speech_rate": "+8%",
+  "whisper_model": "small",
+  "whisper_language": "en",
+  "wake_threshold": 0.5,
+  "hotkey": "ctrl+alt+j",
+  "stop_hotkey": "ctrl+alt+x",
+  "follow_up": "question",
+  "confirm": {"delete": true, "power": true, "input": true, "commands": true, "send": true},
+  "custom_apps": {"Godot": "C:/Projects/Godot_v4.7.2-stable_win64.exe"},
+  "search_folders": ["~/Desktop", "~/Documents", "~/Downloads", "~/Pictures", "~/Videos", "~/Music", "C:/Projects"]
+}
