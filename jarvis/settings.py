@@ -45,6 +45,7 @@ DEFAULTS: dict = {
     # deleting. The steps before it (clicking around, typing a draft) don't ask.
     "confirm": {"delete": True, "power": True, "input": True, "commands": True, "send": True},
     "stay_awake_on_charger": True,  # keep the laptop awake while Jarvis runs and it's plugged in
+    "start_with_windows": True,  # a Startup-folder shortcut, so Jarvis is back after a restart
     "search_folders": [
         "~/Desktop", "~/Documents", "~/Downloads", "~/Pictures", "~/Videos", "~/Music",
         "C:/Projects",

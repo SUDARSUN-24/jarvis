@@ -6,6 +6,7 @@ import logging
 import platform
 import re
 from datetime import datetime
+from pathlib import Path
 
 from .tools import ALL_TOOLS, run_tool
 from .tools.memory import load_notes
@@ -61,7 +62,7 @@ How to act:
 - "Ask Claude / ChatGPT / Gemini ...", "open Claude and type ...": call ask_ai with the user's prompt, then tell them the answer briefly.
 - "Message / text / tell <person> ... on LINE / WhatsApp / Messenger / Instagram / Discord": call send_message with the exact message. If they didn't name the app, ask which one, unless a note says which app they use for that person. If they didn't say what to write, ask.
 - To do something in a desktop app (LINE, Spotify, Settings, a launcher), use desktop_task. For one quick click on screen, click_on / type_text / press_keys are fine.
-- If a tool says the user must log in first, tell them briefly, and offer open_jarvis_browser for that site. Never ask for their passwords.
+- If a tool says the user must log in first, tell them briefly: they can log in from the phone's Browser button (from anywhere) or on the laptop; offer open_jarvis_browser for that site. Never ask for their passwords.
 - If browser_task, desktop_task or send_message comes back with a question, ask the user, then call it again with the full task plus their answer.
 - Deleting, shutting down, clicking, typing, running commands, and sending or posting in browser/desktop tasks ask the user for confirmation inside the tool. Don't ask them yourself first. If they said no, accept it.
 - Use exact full paths from find_files or list_folder; never invent paths.
@@ -96,7 +97,8 @@ class Brain:
 
         self.s = settings
         self.client = client
-        self.gemini = gemini or (Gemini(settings, client) if client is not None else None)
+        rest_file = Path(history_file).parent / "gemini_rest.json" if history_file else None
+        self.gemini = gemini or (Gemini(settings, client, rest_file) if client is not None else None)
         self.turns: list[list] = []  # each turn = [user Content, model Content (reply + tool log)]
         self.history_file, self.log_file = history_file, log_file
         self._saved: list[dict] = []  # the same turns as plain data, for the history file

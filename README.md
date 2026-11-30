@@ -55,14 +55,18 @@ normal Chrome is untouched). It reads each page's buttons and text and works ste
 | "text Ploy on LINE I'll be late" | `send_message` → `desktop_task`: drives the LINE PC app by screen |
 | "open my browser at trello.com/login" | `open_jarvis_browser`, to log in once |
 
-- **Log in once** to each site in Jarvis's window (on the laptop, or from the phone's Control
-  view). Logins stay. Jarvis never types passwords, codes or card numbers.
+- **Log in once** to each site in Jarvis's window: on the laptop, or from anywhere with the
+  phone's **🌐 Browser** button (below). Logins stay. Jarvis never types passwords, codes or card
+  numbers. You type them yourself. WhatsApp Web: choose "Log in with phone number" and enter
+  the code in WhatsApp on your phone, since a phone can't scan its own screen.
 - **When it asks you:** it clicks and types freely while working, but before a final action
   (send, post, submit, buy, delete) it asks yes/no, showing exactly what will be sent.
   Prompts you dictated to an AI chat count as already approved. Adding your own Trello cards
   or notes doesn't ask. Turn it off with `"confirm": {"send": false}` (not recommended).
 - **"Stop"** (said, typed, the phone's ✋ Stop button, or Ctrl+Alt+X) stops a task between steps.
-- Each step is one Gemini request, so a task costs about 3-20 of the free daily requests.
+- To save the free quota, the model may send up to 4 steps in one reply (type, then click
+  Save) when it's sure of them. A batch stops at the first step that fails or opens another
+  page, and every final step still asks first. Most tasks take 2-10 Gemini requests.
 - The window is a normal Chrome with a debugging port on 127.0.0.1:9223 (this laptop only).
 
 ## Memory
@@ -104,7 +108,22 @@ laptop itself (the pairing page refuses them). To turn it off: `tailscale serve 
 
 **Staying reachable.** With the lid shut on the charger the laptop stays on (Windows lid setting
 "Do nothing" when plugged in), and while Jarvis runs on the charger it tells Windows not to sleep
-(`"stay_awake_on_charger"`). On battery it sleeps as normal.
+(`"stay_awake_on_charger"`). On battery it sleeps as normal, so the phone shows the laptop's
+battery (🔌 / 🔋) at the top, warns you when it's unplugged, and posts a note at 20%. If the
+laptop can't be reached, the phone says whether it was last seen on battery (probably asleep).
+Jarvis also **starts when you sign in to Windows** (a shortcut in your Startup folder), so a
+Windows-update restart doesn't cut you off once you're signed in. Turn that off with
+`"start_with_windows": false`.
+
+**🌐 Browser (Jarvis's own browser on your phone).** Shows just Jarvis's Chrome tab, laid out for
+your phone's screen (sharp, big enough to tap), instead of the whole laptop screen. Use it to
+watch a task as it happens, or to **log in to a site from anywhere**: tap the email box, type in
+the bar that appears, tap the password box (the bar hides what you type), then tap Log in. It
+talks to Chrome directly, so it doesn't move the laptop's mouse and works with the window
+behind others or while a task runs. It has an address bar, Back / Forward / Reload, tabs, and
+**📱 Phone / 🖥 Laptop** to switch between the phone layout and the normal one. What you type is
+never written to the log (only how many characters). Closing the view gives the page its
+normal size back. Bookmark `&open=browser` after the key to open straight into it.
 
 **Control (remote touch).** Tap **Control** on the phone to see the laptop screen live and use it
 like a touchscreen: tap to click, **swipe to scroll** (up/down or sideways, and a flick keeps
@@ -148,6 +167,7 @@ Copy `config.example.json` to `config.json` and change what you like:
 - `my_sites`: your own websites, e.g. `{"portfolio": "https://..."}`, so "open my portfolio" opens the site.
 - `project_folders`: folders whose project names Jarvis learns (it hears them better and can run them).
 - `extra_hotwords`: extra words it should expect to hear: names, places, jargon.
+- `start_with_windows`: `true` (default) keeps a Jarvis shortcut in your Startup folder.
 
 ## Checking and improving
 
@@ -177,6 +197,8 @@ These are recognised and done immediately on the laptop, without asking Gemini:
 Some free models allow only 20 requests a day, and one request can need 2-3 calls when Jarvis
 uses tools. So `models` lists 8 models, each with its own free quota. When one runs out,
 Jarvis rests it until the quota resets (midnight Pacific, 3 pm in Bangkok) and uses the next.
+Resting models are remembered in `data\gemini_rest.json`, so a restart doesn't spend calls
+finding out again.
 `python -m jarvis --check` shows which models are ready. Only `gemini-2.5-flash` gets free
 Google Search, so it's kept for searches; when it's used up, searches go to DuckDuckGo.
 

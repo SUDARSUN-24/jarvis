@@ -34,6 +34,8 @@ CDP_PORT = 9223
 PROFILE = DATA / "browser-profile"
 MAX_STEPS = 40
 MAX_SECONDS = 8 * 60
+MAX_BATCH = 4  # steps the model may send in one reply (fewer calls on the free quota)
+SOLO = ("done", "ask_user", "login_needed", "read", "look", "invalid")  # these end a batch
 
 AI_SITES = {
     "claude": "https://claude.ai/new", "chatgpt": "https://chatgpt.com/",
@@ -268,6 +270,29 @@ READ_JS = r"""() => {
 }"""
 
 
+FOCUS_JS = r"""() => {
+  let a = document.activeElement;
+  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+  if (!a || a === document.body) return '';
+  return a.isContentEditable ? 'rich' : a.tagName === 'TEXTAREA' ? 'textarea' : a.tagName === 'INPUT' ? 'input' : '';
+}"""
+
+
+def live_focus(page) -> str:
+    """What has the keyboard right now, in any frame: checked just before a key press, since
+    a step earlier in the same batch may have clicked into a message box."""
+    best = ""
+    for frame in page.frames:
+        try:
+            kind = frame.evaluate(FOCUS_JS)
+        except Exception:
+            continue
+        if kind in ("rich", "textarea"):
+            return kind
+        best = best or kind
+    return best
+
+
 def observe(page, max_items: int = 150) -> dict:
     """Number every visible clickable or typable thing on the page (in frames too) and grab
     the visible text. Returns {"url","title","tabs","items","text","refs","focus"}."""
@@ -357,7 +382,10 @@ Rules:
 - Messaging: search for the person's name in the app's search box, open the chat, and check the chat header shows that name before typing. If several people match and you can't tell which, ask_user. Type the message exactly as given.
 - AI chat sites (Claude, ChatGPT, Gemini...): type the prompt exactly as given into the chat box, send it, wait until the answer has finished (no Stop button, text no longer growing), use read, then finish with done and put the answer in summary (up to about 1500 characters, keeping its main points).
 - Trello and similar boards: lists are columns; cards are inside them. Use the board's own buttons ("Add a card", etc.).
-- Finish with done as soon as the task is complete. Be efficient: every step costs time."""
+- Finish with done as soon as the task is complete. Be efficient: every step costs time.
+- SEVERAL STEPS AT ONCE: when you're sure of the next few steps on this same page (e.g. type in a box, then click its Save button; or type a search, then press Enter), send them together, at most 4:
+  {"thought": "...", "actions": [{"action": "type", "ref": 5, "text": "Buy milk"}, {"action": "click", "ref": 9}]}
+  They run in order and stop at the first one that fails or opens another page; then you see the page again. Only use refs you can see now: a click that opens a box, menu or dialog ends the batch, because what it opens gets numbers on your next look. Put final steps last. done, read, look, ask_user and login_needed always go last or alone."""
 
 
 def parse_action(text: str) -> dict:
@@ -374,11 +402,35 @@ def parse_action(text: str) -> dict:
         except ValueError:
             return {"action": "invalid", "raw": text[:200]}
     if isinstance(data, list) and data and isinstance(data[0], dict):
-        data = data[0]
+        data = {"actions": data}  # a bare list of steps
+    if isinstance(data, dict) and not isinstance(data.get("action"), str) and isinstance(data.get("actions"), list):
+        data["action"] = "batch"
     if not isinstance(data, dict) or not isinstance(data.get("action"), str):
         return {"action": "invalid", "raw": text[:200]}
     data["action"] = data["action"].strip().lower()
     return data
+
+
+def expand(reply: dict) -> list[dict]:
+    """One reply -> the steps to run now. A batch is cut after its first done/read/look/ask."""
+    if not isinstance(reply.get("action"), str) and isinstance(reply.get("actions"), list):
+        reply = dict(reply, action="batch")
+    if not isinstance(reply.get("action"), str):
+        return [{"action": "invalid", "raw": json.dumps(reply, ensure_ascii=False)[:200]}]
+    if reply.get("action") != "batch":
+        return [reply]
+    out = []
+    for a in reply.get("actions") or []:
+        if not isinstance(a, dict) or not isinstance(a.get("action"), str):
+            break
+        a = dict(a, action=a["action"].strip().lower())
+        a.setdefault("thought", reply.get("thought", ""))
+        out.append(a)
+        if a["action"] in SOLO or a["action"] == "batch" or len(out) >= MAX_BATCH:
+            break
+    if not out or out[-1]["action"] == "batch":
+        return [{"action": "invalid", "raw": json.dumps(reply)[:200]}]
+    return out
 
 
 def _ref(step: dict) -> int | None:
@@ -614,7 +666,7 @@ class Task:
                 self.steps.append(f"0. goto {url} -> failed: {str(e)[:100]}")
             _settle(page)
         models: list[str] = []
-        extra, image = "", None
+        self.extra, self.image = "", None
         began = time.time()
         bad = 0
         for n in range(1, self.max_steps + 1):
@@ -623,66 +675,85 @@ class Task:
             if time.time() - began > MAX_SECONDS:
                 return "That was taking too long, so I stopped. " + self._so_far()
             obs = observe(page)
-            step = self.decide(self._prompt(obs, extra), image, models)
-            extra, image = "", None
-            a = step.get("action")
-            thought = str(step.get("thought", ""))[:80]
-            log.info("browser step %d: %s", n, json.dumps(step, ensure_ascii=False)[:300])
-            if thought:
-                self.status(f"Browser: {thought}")
-            if a == "invalid":
+            reply = self.decide(self._prompt(obs, self.extra), self.image, models)
+            self.extra, self.image = "", None
+            batch = expand(reply)
+            log.info("browser step %d: %s", n, json.dumps(reply, ensure_ascii=False)[:400])
+            if batch[0].get("action") == "invalid":
                 bad += 1
                 self.steps.append(f"{n}. (unreadable reply) -> reply with one JSON object.")
                 if bad >= 3:
                     return "I couldn't work out the next step on that page. " + self._so_far()
                 continue
-            if a == "done":
-                summary = str(step.get("summary", "")).strip() or "Done."
-                return summary if step.get("success", True) else "I couldn't finish: " + summary
-            if a == "ask_user":
-                return ("I need to ask you something first: " + str(step.get("question", "")).strip() +
-                        " (Tell me, and I'll carry on from where I am.)")
-            if a == "login_needed":
-                site = str(step.get("site", "")).strip() or urlparse(page.url).hostname or "that site"
-                return (f"I need you to log in to {site} once in my browser window. It's open now: log in "
-                        "on the laptop, or from your phone's Control view, then ask me again. Logins stay.")
-            if a == "read":
-                try:
-                    text = page.evaluate(READ_JS)
-                except Exception as e:
-                    text = f"(couldn't read: {e})"
-                extra = "FULL PAGE TEXT (from your read):\n" + text[-9000:]
-                self.steps.append(f"{n}. read -> page text given below.")
-                continue
-            if a == "look":
-                try:
-                    image = page.screenshot(type="jpeg", quality=60)
-                    extra = "A screenshot of the page is attached."
-                except Exception as e:
-                    extra = f"(screenshot failed: {e})"
-                self.steps.append(f"{n}. look -> screenshot attached.")
-                continue
-            ref = _ref(step)
-            element = obs["refs"].get(ref, (None, None))[1] if ref is not None else None
-            if a == "type":
-                pending_text = str(step.get("text", ""))
-            else:
-                pending_text = self.typed
-            question = needs_ok(step, element, obs["focus"], urlparse(page.url).hostname or "", self.ai_ok)
-            if question:
-                detail = f"Message: {pending_text}" if pending_text else ""
-                self.status("Waiting for your yes or no…")
-                if not self.confirm(question, detail):
-                    return f"Okay, I didn't do it ({question.rstrip('?')}). " + self._so_far()
-                step["_approved"] = True
-            if a == "type":
-                self.typed = pending_text
-            result, page = act(page, step, obs)
-            self.steps.append(f"{n}. {_short(step)} -> {result}")
-            if step.get("_approved") and not result.startswith(("Couldn't", "There is no")):
-                self.typed = ""
-            _settle(page)
+            for i, step in enumerate(batch):
+                if i and ctx.cancel.is_set():
+                    break
+                label = f"{n}" if len(batch) == 1 else f"{n}.{i + 1}"
+                before = page.url
+                kind, value, page = self._step(label, step, obs, page)
+                if kind == "return":
+                    return value
+                if kind == "stop":
+                    break
+                if i < len(batch) - 1 and page.url != before:
+                    self.steps.append(f"{label}. (the page changed, so the rest of that batch waits for a fresh look)")
+                    break
         return "That took too many steps, so I stopped. " + self._so_far()
+
+    def _step(self, label: str, step: dict, obs: dict, page):
+        """Run one step. Returns ("return", answer, page) to finish, ("stop", None, page) to
+        look again before anything else, or ("ok", None, page)."""
+        a = step.get("action")
+        thought = str(step.get("thought", ""))[:80]
+        if thought:
+            self.status(f"Browser: {thought}")
+        if a == "done":
+            summary = str(step.get("summary", "")).strip() or "Done."
+            return "return", (summary if step.get("success", True) else "I couldn't finish: " + summary), page
+        if a == "ask_user":
+            return "return", ("I need to ask you something first: " + str(step.get("question", "")).strip() +
+                              " (Tell me, and I'll carry on from where I am.)"), page
+        if a == "login_needed":
+            site = str(step.get("site", "")).strip() or urlparse(page.url).hostname or "that site"
+            return "return", (f"I need you to log in to {site} once in my browser. It's open now. From your "
+                              "phone, tap Browser and log in there (or log in on the laptop), then ask me "
+                              "again. You type the password yourself, and the login stays."), page
+        if a == "read":
+            try:
+                text = page.evaluate(READ_JS)
+            except Exception as e:
+                text = f"(couldn't read: {e})"
+            self.extra = "FULL PAGE TEXT (from your read):\n" + text[-9000:]
+            self.steps.append(f"{label}. read -> page text given below.")
+            return "stop", None, page
+        if a == "look":
+            try:
+                self.image = page.screenshot(type="jpeg", quality=60)
+                self.extra = "A screenshot of the page is attached."
+            except Exception as e:
+                self.extra = f"(screenshot failed: {e})"
+            self.steps.append(f"{label}. look -> screenshot attached.")
+            return "stop", None, page
+        ref = _ref(step)
+        element = obs["refs"].get(ref, (None, None))[1] if ref is not None else None
+        pending_text = str(step.get("text", "")) if a == "type" else self.typed
+        focus = live_focus(page) if a == "press" else obs["focus"]
+        question = needs_ok(step, element, focus, urlparse(page.url).hostname or "", self.ai_ok)
+        if question:
+            detail = f"Message: {pending_text}" if pending_text else ""
+            self.status("Waiting for your yes or no…")
+            if not self.confirm(question, detail):
+                return "return", f"Okay, I didn't do it ({question.rstrip('?')}). " + self._so_far(), page
+            step["_approved"] = True
+        if a == "type":
+            self.typed = pending_text
+        result, page = act(page, step, obs)
+        self.steps.append(f"{label}. {_short(step)} -> {result}")
+        failed = result.startswith(("Couldn't", "There is no", "Unknown action", "Only http", "No keys", "No tab"))
+        if step.get("_approved") and not failed:
+            self.typed = ""
+        _settle(page)
+        return ("stop" if failed else "ok"), None, page
 
     def _so_far(self) -> str:
         last = self.steps[-1].split("-> ", 1)[-1] if self.steps else ""

@@ -365,7 +365,14 @@ class Jarvis:
                 log.warning("phone link couldn't start on port %s: %s", self.s.phone_port, e)
         self._hotkeys()
         if self.s.get("stay_awake_on_charger", True):
-            threading.Thread(target=stay_awake_on_charger, daemon=True, name="awake").start()
+            threading.Thread(target=stay_awake_on_charger, args=(60, self.low_battery), daemon=True,
+                             name="awake").start()
+        try:
+            from . import startup
+
+            startup.sync(bool(self.s.get("start_with_windows", True)))
+        except Exception:
+            log.exception("start-with-Windows check failed")
         threading.Thread(target=self._worker, daemon=True, name="worker").start()
         self.hud.set_state("idle")
         if not self.client:
@@ -393,6 +400,12 @@ class Jarvis:
         chime("alert")
         self.requests.put(("say", text))
 
+    def low_battery(self, pct: int):
+        """On battery and low: say so on the phone, since the laptop will drop off soon."""
+        self.phone.add("note", f"Laptop battery is at {pct}% and it isn't plugged in. When it runs out "
+                               "or the lid closes, it sleeps and I go offline. Plug it in to keep me reachable.")
+        self.hud.set_status(f"Battery {pct}%: plug in to keep the phone link up.")
+
     def reminder_due(self, message: str):
         from .voice import chime
 
@@ -409,19 +422,30 @@ class Jarvis:
         self.hud.run()
 
 
-def stay_awake_on_charger(check_every: float = 60) -> None:
+def stay_awake_on_charger(check_every: float = 60, on_low=None, low_at: int = 20) -> None:
     """While plugged in, tell Windows not to sleep (so the phone can always reach Jarvis).
-    On battery, let it sleep as normal. The screen can still turn off."""
+    On battery, let it sleep as normal. The screen can still turn off. on_low(percent) is
+    called once each time the battery drops to low_at% while unplugged."""
     import psutil
 
     ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
     holding = None
+    warned = False
     while True:
         try:
             bat = psutil.sensors_battery()
             plugged = bat is None or bool(bat.power_plugged)
+            pct = int(bat.percent) if bat is not None else 100
         except Exception:
-            plugged = True
+            plugged, pct = True, 100
+        if plugged:
+            warned = False
+        elif pct <= low_at and not warned and on_low:
+            warned = True
+            try:
+                on_low(pct)
+            except Exception:
+                log.exception("low battery warning failed")
         if plugged != holding:
             flags = ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if plugged else 0)
             ctypes.windll.kernel32.SetThreadExecutionState(flags)

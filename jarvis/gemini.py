@@ -2,6 +2,7 @@
 When one model's quota runs out (or it's overloaded) it rests and the next one takes over."""
 from __future__ import annotations
 
+import json
 import logging
 import re
 import threading
@@ -39,11 +40,21 @@ def rest_seconds(err: Exception) -> float | None:
 
 
 class Gemini:
-    def __init__(self, settings, client):
+    def __init__(self, settings, client, rest_file=None):
+        """rest_file: where resting models are remembered, so a restart doesn't spend a call
+        on each used-up model again (None = in memory only, as in tests)."""
         self.s = settings
         self.client = client
         self._rest: dict[str, float] = {}
         self._lock = threading.Lock()
+        self.rest_file = rest_file
+        if rest_file:
+            try:
+                now = time.time()
+                saved = json.loads(rest_file.read_text(encoding="utf-8"))
+                self._rest = {m: float(t) for m, t in saved.items() if float(t) > now}
+            except (OSError, ValueError, AttributeError, TypeError):
+                pass
 
     @property
     def models(self) -> list[str]:
@@ -59,7 +70,13 @@ class Gemini:
     def rest(self, model: str, seconds: float) -> None:
         with self._lock:
             self._rest[model] = time.time() + seconds
+            saved = {m: t for m, t in self._rest.items() if t > time.time()}
         log.info("resting %s for %.0f s", model, seconds)
+        if self.rest_file:
+            try:
+                self.rest_file.write_text(json.dumps(saved), encoding="utf-8")
+            except OSError:
+                pass
 
     def status(self) -> dict[str, str]:
         now = time.time()

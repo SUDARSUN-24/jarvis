@@ -72,14 +72,14 @@ padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 @media (orientation:landscape) and (max-height:560px){
   /* phone sideways: the picture takes the full height, the buttons sit in a column on the right */
   #shot.show{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,30%);
-    grid-template-rows:auto auto auto minmax(0,1fr);
-    grid-template-areas:"view sbar" "view hint" "view kb" "view tools";
+    grid-template-rows:auto auto auto auto minmax(0,1fr);
+    grid-template-areas:"view sbar" "view addr" "view hint" "view kb" "view tools";
     padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
   #view{grid-area:view}
   .sbar{grid-area:sbar;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
   .sbar .grow{display:none}#shotClose{order:1}#zout,#zl,#zin{order:2}
   .sbar button{min-width:0;padding:6px 4px}#mode{min-width:0}#zl{align-self:center}
-  #hint{grid-area:hint;padding-top:4px}#kb{grid-area:kb}
+  #hint{grid-area:hint;padding-top:4px}#kb{grid-area:kb}#addr{grid-area:addr}
   .tools{grid-area:tools;overflow-y:auto;align-content:start;grid-template-columns:repeat(3,minmax(0,1fr))}
   .tools button{min-height:38px}
 }
@@ -96,6 +96,20 @@ border:2px solid var(--acc);background:rgba(34,211,238,.3);pointer-events:none;a
 #kb input{flex:1;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);
 border-radius:12px;padding:9px 12px;min-width:0}
 #kb input:focus{outline:none;border-color:var(--acc)}
+#addr{display:none;gap:6px;padding:0 8px 6px;flex:none}
+#shot.br #addr{display:flex}
+#addr input{flex:1;font:inherit;font-size:15px;color:var(--fg);background:var(--card);border:1px solid var(--line);
+border-radius:12px;padding:8px 12px;min-width:0}
+#addr input:focus{outline:none;border-color:var(--acc)}
+#shot.br [data-for=screen],#shot:not(.br) [data-for=browser]{display:none}
+#tabsList{display:none;position:absolute;left:8px;right:8px;top:calc(56px + env(safe-area-inset-top));z-index:6;
+max-height:60%;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px}
+#tabsList.show{display:block}
+#tabsList button{display:block;width:100%;text-align:left;margin:4px 0;font-size:14px;white-space:nowrap;
+overflow:hidden;text-overflow:ellipsis}
+#tabsList button.on{border-color:var(--acc)}
+.batt{flex:none;font-size:13px;color:var(--dim);white-space:nowrap}
+.batt.low{color:var(--warn)}
 #nokey{display:none;margin:auto;padding:24px;text-align:center;color:var(--dim)}
 #nokey b{color:var(--fg)}
 </style>
@@ -104,11 +118,13 @@ border-radius:12px;padding:9px 12px;min-width:0}
 <header>
   <div class="ring off" id="ring"></div>
   <div class="head-txt"><div class="title">J.A.R.V.I.S</div><div class="sub" id="sub">Connecting…</div></div>
+  <div class="batt" id="batt" aria-live="polite"></div>
 </header>
 <div id="nokey"><b>Not connected yet.</b><br><br>On the laptop, right-click Jarvis and choose
 <b>Connect phone</b> (or say "Hey Jarvis, connect my phone"), then scan the QR code.</div>
 <div id="feed"><div class="empty" id="empty">Ask anything, or tap a button below.<br>
-Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “ask Claude …”, “message Mum on LINE …”.</div></div>
+Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “ask Claude …”, “message Mum on LINE …”.<br>
+🌐 Browser shows Jarvis’s own browser: log in to sites there, from anywhere.</div></div>
 <div id="confirm"><b id="cq"></b><code id="cd"></code>
   <div class="row"><button class="yes" id="cyes">Yes</button><button class="nob" id="cno">No</button></div></div>
 <div id="pad">
@@ -119,7 +135,7 @@ Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “as
   <button data-a="mute"><span class="i">🔇</span>Mute</button>
   <button id="screenBtn"><span class="i">🖥</span>Control</button>
   <button data-a="stop_talking" title="Stop talking, or stop the task Jarvis is doing"><span class="i">✋</span>Stop</button>
-  <button data-a="listen"><span class="i">🎙</span>Listen</button>
+  <button id="browserBtn" title="Jarvis's own browser: watch it work, or log in to a site"><span class="i">🌐</span>Browser</button>
   <button data-a="lock"><span class="i">🔒</span>Lock</button>
   <button data-a="sleep" data-ask="Put the laptop to sleep? The phone will lose the connection until it wakes."><span class="i">🌙</span>Sleep</button>
 </div>
@@ -141,25 +157,36 @@ Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “as
     <span class="grow"></span>
     <button id="shotClose" aria-label="Close">✕</button>
   </div>
+  <form id="addr" autocomplete="off"><input id="addrIn" placeholder="Search or type a web address"
+    enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="submit">Go</button></form>
+  <div id="tabsList" aria-label="Tabs"></div>
   <div id="view"><div id="stage"><img id="shotImg" alt="Laptop screen" draggable="false"></div></div>
   <div id="hint">Tap to click · swipe to scroll · hold to right-click</div>
   <form id="kb" autocomplete="off"><input id="kbIn" placeholder="Type on the laptop…" enterkeyhint="send">
     <button type="submit">Type</button></form>
   <div class="tools">
-    <div class="gl">Tabs</div>
-    <button data-key="ctrl+shift+tab" title="Previous tab">◀ Tab</button>
-    <button data-key="ctrl+tab" title="Next tab">Tab ▶</button>
-    <button data-key="ctrl+t" title="New tab">＋ Tab</button>
-    <button data-key="ctrl+w" title="Close tab">✕ Tab</button>
-    <button data-key="alt+left" title="Back">← Back</button>
-    <button data-key="alt+right" title="Forward">Fwd →</button>
-    <button data-key="f5" title="Reload">↻</button>
-    <div class="gl">Windows</div>
-    <button data-key="win+tab" title="Show all windows, then tap one">▦ All</button>
-    <button data-key="alt+tab" title="Switch to the last window">Alt+Tab</button>
-    <button data-key="win+d" title="Show the desktop">Desk</button>
-    <button data-key="win" title="Start menu">⊞ Start</button>
-    <button data-key="alt+f4" data-ask="Close the window that's in front?" title="Close window">✕ Win</button>
+    <div class="gl" data-for="screen">Tabs</div>
+    <button data-for="screen" data-key="ctrl+shift+tab" title="Previous tab">◀ Tab</button>
+    <button data-for="screen" data-key="ctrl+tab" title="Next tab">Tab ▶</button>
+    <button data-for="screen" data-key="ctrl+t" title="New tab">＋ Tab</button>
+    <button data-for="screen" data-key="ctrl+w" title="Close tab">✕ Tab</button>
+    <button data-for="screen" data-key="alt+left" title="Back">← Back</button>
+    <button data-for="screen" data-key="alt+right" title="Forward">Fwd →</button>
+    <button data-for="screen" data-key="f5" title="Reload">↻</button>
+    <div class="gl" data-for="screen">Windows</div>
+    <button data-for="screen" data-key="win+tab" title="Show all windows, then tap one">▦ All</button>
+    <button data-for="screen" data-key="alt+tab" title="Switch to the last window">Alt+Tab</button>
+    <button data-for="screen" data-key="win+d" title="Show the desktop">Desk</button>
+    <button data-for="screen" data-key="win" title="Start menu">⊞ Start</button>
+    <button data-for="screen" data-key="alt+f4" data-ask="Close the window that's in front?" title="Close window">✕ Win</button>
+    <div class="gl" data-for="browser">Page</div>
+    <button data-for="browser" data-nav="back" title="Back">← Back</button>
+    <button data-for="browser" data-nav="forward" title="Forward">Fwd →</button>
+    <button data-for="browser" data-nav="reload" title="Reload">↻</button>
+    <button data-for="browser" id="tabsBtn" title="Open tabs">Tabs</button>
+    <button data-for="browser" id="newTab" title="New tab">＋ Tab</button>
+    <button data-for="browser" id="closeTab" title="Close this tab">✕ Tab</button>
+    <button data-for="browser" id="sizeBtn" title="Show the page at phone size or laptop size">🖥 Laptop</button>
     <div class="gl">Keys</div>
     <button id="kbBtn">⌨ Type</button>
     <button data-key="enter">↵ Enter</button><button data-key="backspace">⌫</button>
@@ -174,6 +201,7 @@ Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “as
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   };
   const openControl = /open=control/.test(location.hash);  // a bookmark straight to Control
+  const openBrowser = /open=browser/.test(location.hash);
   const m = location.hash.match(/k=([\w-]+)/);
   if (m) { store.set('jarvisKey', m[1]); history.replaceState(null, '', location.pathname); }
   const key = (m && m[1]) || store.get('jarvisKey');
@@ -235,6 +263,7 @@ Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “as
       }
       first = false;
       away = !!s.remote;  // through Tailscale, maybe on mobile data: lighter pictures
+      showPower(s.power);
       busy = ['thinking', 'working', 'listening', 'transcribing', 'speaking'].includes(s.state);
       $('ring').className = 'ring' + (busy ? ' busy' : '');
       $('sub').textContent = s.status || ({thinking: 'Thinking…', working: 'Working…', listening: 'Listening…',
@@ -248,11 +277,33 @@ Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “as
     } catch (e) {
       failing++;
       $('ring').className = 'ring off';
-      $('sub').textContent = failing > 2 ? 'Can’t reach the laptop. Same Wi-Fi? Is Jarvis running?' : 'Reconnecting…';
+      $('sub').textContent = failing > 2 ? offlineText() : 'Reconnecting…';
     }
     setTimeout(poll, document.hidden ? 4000 : (busy ? 700 : 1300));
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  // ----- the laptop's battery: on battery it sleeps when the lid closes, and goes offline -----
+  let warnedBattery = false;
+  function showPower(p) {
+    const b = $('batt');
+    if (!p) { b.textContent = ''; return; }
+    b.textContent = (p.plugged ? '🔌 ' : '🔋 ') + p.pct + '%';
+    b.className = 'batt' + (!p.plugged && p.pct <= 30 ? ' low' : '');
+    b.title = p.plugged ? 'Plugged in: the laptop stays awake' : 'On battery: it sleeps if the lid closes';
+    store.set('lastSeen', JSON.stringify({t: Date.now(), pct: p.pct, plugged: p.plugged}));
+    if (!p.plugged && !warnedBattery) {
+      warnedBattery = true;
+      addMsg('note', 'The laptop is on battery (' + p.pct + '%). If its lid closes it sleeps and goes offline. Plug it in to keep Jarvis reachable.');
+    }
+    if (p.plugged) warnedBattery = false;
+  }
+  function offlineText() {
+    let last = null;
+    try { last = JSON.parse(store.get('lastSeen') || 'null'); } catch (e) {}
+    const when = last ? new Date(last.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : '';
+    if (last && !last.plugged) return 'Can’t reach the laptop. At ' + when + ' it was on battery (' + last.pct + '%), so it’s probably asleep.';
+    return 'Can’t reach the laptop. Is Tailscale on (or the same Wi-Fi)? Is the laptop awake?';
+  }
   async function answer(yes) {
     const id = lastConfirm; if (!id) return;
     $('confirm').classList.remove('show');
@@ -323,9 +374,12 @@ Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “as
   // ----- screen view with remote touch -----
   const MODES = [['click', 'Tap: Click'], ['double', 'Tap: Double'], ['right', 'Tap: Right'], ['drag', 'Tap: Drag']];
   let modeIdx = 0, zoom = 1, live = store.get('live') !== '0', shotOpen = false, loading = false;
+  let src = 'screen', tabs = [], phoneSize = store.get('brPhone') !== '0';
+  const P = name => (src === 'browser' ? '/api/browser/' : '/api/') + name;
   let refreshTimer = null, dragStart = null, shotErrors = 0;
   const hint = t => { $('hint').textContent = t; };
-  const defaultHint = () => hint(MODES[modeIdx][0] === 'drag'
+  const defaultHint = () => src === 'browser' ? hint('Tap · swipe to scroll · ⌨ Type to type. '
+      + 'Log in here yourself: what you type goes straight to the page, Jarvis never sees passwords.') : hint(MODES[modeIdx][0] === 'drag'
     ? 'Drag: slide your finger from where to pick up to where to drop'
     : 'Tap to ' + {click: 'click', double: 'double-click', right: 'right-click'}[MODES[modeIdx][0]]
       + ' · swipe to scroll · hold to right-click · two fingers to zoom'
@@ -336,8 +390,17 @@ Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “as
     loading = true; clearTimeout(refreshTimer);
     try {
       const big = zoom > 1.5 ? (away ? 1600 : 2000) : (away ? 1024 : 1280);
-      const r = await api('/api/screen?max=' + big + '&q=' + (live ? (away ? 45 : 60) : (away ? 70 : 80)));
-      if (!r.ok) throw new Error(r.status);
+      const want = src;
+      const r = src === 'browser'
+        ? await api('/api/browser/frame?max=' + (zoom > 1.5 ? 2000 : 1400) + '&q=' + (away ? 50 : 65))
+        : await api('/api/screen?max=' + big + '&q=' + (live ? (away ? 45 : 60) : (away ? 70 : 80)));
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        if (j.error) hint(j.error);
+        throw new Error(r.status);
+      }
+      if (want !== src) throw new Error('switched');
+      if (src === 'browser') applyInfo(r.headers.get('X-Info'));
       const blob = await r.blob();
       const url = URL.createObjectURL(blob);
       const img = new Image(); img.src = url; await img.decode().catch(() => {});
@@ -347,7 +410,10 @@ Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “as
       shotUrl = url; shotErrors = 0;
       if (first) layout();
     } catch (e) {
-      if (++shotErrors >= 3) { hint('Can’t get the screen. Same Wi-Fi? Is the laptop awake?'); setLive(false); }
+      if (e.message !== 'switched' && ++shotErrors >= 3) {
+        if (src !== 'browser') hint('Can’t get the screen. Is Tailscale on (or the same Wi-Fi)? Is the laptop awake?');
+        setLive(false);
+      }
     }
     loading = false;
     if (shotOpen && live) refreshTimer = setTimeout(loadShot, document.hidden ? 3000 : (away ? 800 : 500));
@@ -386,10 +452,31 @@ Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “as
   }
   async function touch(body) {
     try {
-      const r = await api('/api/pointer', body);
-      if (!r.ok) { const j = await r.json().catch(() => ({})); hint('Didn’t work: ' + (j.error || r.status)); }
+      const r = await api(P('pointer'), body);
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) hint('Didn’t work: ' + (j.error || r.status));
+      else if (src === 'browser') setFocusKind(j.focus);
     } catch (e) { hint('Couldn’t reach the laptop.'); }
-    soon();
+    soon(src === 'browser' ? 250 : 350);
+  }
+  // Tapped a box on the page: open the typing bar, and hide the letters for a password box.
+  function setFocusKind(kind) {
+    if (!kind) return;
+    const pw = kind === 'password';
+    $('kbIn').type = pw ? 'password' : 'text';
+    $('kbIn').placeholder = pw ? 'Password (hidden, goes straight to the page)' : 'Type into the page…';
+    if (!$('kb').classList.contains('show')) { $('kb').classList.add('show'); layout(); }
+    hint(pw ? 'Password box: tap the bar below, type, then Type. Jarvis doesn’t keep it.' : 'Tap the bar below to type into that box.');
+  }
+  function applyInfo(h) {
+    if (!h) return;
+    let m;
+    try { m = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(h), c => c.charCodeAt(0)))); } catch (e) { return; }
+    if (document.activeElement !== $('addrIn')) $('addrIn').value = m.url === 'about:blank' ? '' : (m.url || '');
+    tabs = m.tabs || [];
+    $('tabsBtn').textContent = 'Tabs (' + tabs.length + ')';
+    $('sizeBtn').textContent = m.phone ? '🖥 Laptop' : '📱 Phone';
+    if ($('tabsList').classList.contains('show')) showTabs();
   }
   function pointFrom(e) {
     const r = $('shotImg').getBoundingClientRect();
@@ -426,7 +513,7 @@ Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “as
     const body = {action: 'swipe', x: swipe.p.x, y: swipe.p.y, dx: swipe.dx, dy: swipe.dy};
     swipe.dx = 0; swipe.dy = 0; swiping = true;
     try {
-      const r = await api('/api/pointer', body);
+      const r = await api(P('pointer'), body);
       if (!r.ok) { const j = await r.json().catch(() => ({})); hint('Didn’t work: ' + (j.error || r.status)); }
     } catch (e) { hint('Couldn’t reach the laptop.'); }
     swiping = false;
@@ -544,7 +631,7 @@ Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “as
   onTap($('zout'), () => setZoom(zoom - 1));
   onTap($('live'), () => setLive(!live));
   async function sendKey(keys) {
-    try { const r = await api('/api/key', {keys}); if (!r.ok) hint('That key didn’t work.'); }
+    try { const r = await api(P('key'), {keys}); if (!r.ok) hint('That key didn’t work.'); }
     catch (e) { hint('Couldn’t reach the laptop.'); }
     soon();
   }
@@ -557,19 +644,76 @@ Tap 🎙 to talk, tap again to send.<br>Try “add a card to my Trello”, “as
     e.preventDefault();
     const text = $('kbIn').value; if (!text) { sendKey('enter'); return; }
     $('kbIn').value = '';
-    try { const r = await api('/api/type', {text}); if (!r.ok) hint('Couldn’t type that.'); }
+    try { const r = await api(P('type'), {text}); if (!r.ok) hint('Couldn’t type that.'); }
     catch (err) { hint('Couldn’t reach the laptop.'); }
     soon();
   };
-  $('screenBtn').onclick = () => {
-    shotOpen = true; $('shot').classList.add('show'); layout(); setLive(live); defaultHint(); loadShot();
-  };
+  function openView(which) {
+    src = which; shotErrors = 0;
+    $('shot').classList.toggle('br', which === 'browser');
+    $('shotImg').alt = which === 'browser' ? 'Jarvis’s browser' : 'Laptop screen';
+    $('shotImg').removeAttribute('src');
+    $('kbIn').type = 'text';
+    $('kbIn').placeholder = which === 'browser' ? 'Type into the page…' : 'Type on the laptop…';
+    if (which === 'browser') { modeIdx = 0; $('mode').textContent = MODES[0][1]; }
+    shotOpen = true; $('shot').classList.add('show'); layout(); $('live').classList.toggle('on', live); defaultHint();
+    clearTimeout(refreshTimer);
+    if (which === 'browser') sendSize().then(loadShot); else loadShot();  // size first, then the picture
+  }
+  // Phone size: the page itself is laid out for this phone's view, so it's sharp and easy to tap.
+  async function sendSize() {
+    const v = $('view');
+    try {
+      await api('/api/browser/size', {phone: phoneSize, w: Math.round(v.clientWidth), h: Math.round(v.clientHeight)});
+    } catch (e) {}
+  }
+  let sizeTimer = null;
+  addEventListener('resize', () => {
+    if (shotOpen && src === 'browser' && phoneSize) { clearTimeout(sizeTimer); sizeTimer = setTimeout(() => sendSize().then(() => soon(100)), 400); }
+  });
+  $('screenBtn').onclick = () => openView('screen');
+  $('browserBtn').onclick = () => openView('browser');
   onTap($('shotClose'), () => {
     shotOpen = false; clearTimeout(refreshTimer); $('shot').classList.remove('show');
-    $('kb').classList.remove('show'); if (dragStart) { dragStart.el.remove(); dragStart = null; }
+    $('kb').classList.remove('show'); $('tabsList').classList.remove('show');
+    if (dragStart) { dragStart.el.remove(); dragStart = null; }
+    if (src === 'browser') api('/api/browser/close', {}).catch(() => {});  // the page gets its laptop size back
+  });
+  async function browserCall(name, body, after = 500) {
+    try {
+      const r = await api('/api/browser/' + name, body);
+      if (!r.ok) { const j = await r.json().catch(() => ({})); hint('Didn’t work: ' + (j.error || r.status)); }
+    } catch (e) { hint('Couldn’t reach the laptop.'); }
+    soon(after);
+  }
+  $('addr').onsubmit = e => {
+    e.preventDefault();
+    const url = $('addrIn').value.trim(); if (!url) return;
+    $('addrIn').blur(); hint('Opening…'); browserCall('go', {url}, 900);
+  };
+  document.querySelectorAll('#shot [data-nav]').forEach(b => onTap(b, () => browserCall('nav', {what: b.dataset.nav}, 700)));
+  function showTabs() {
+    const list = $('tabsList'); list.textContent = '';
+    for (const t of tabs) {
+      const b = document.createElement('button');
+      b.textContent = t.title || 'New tab'; if (t.on) b.className = 'on';
+      onTap(b, () => { list.classList.remove('show'); browserCall('tab', {id: t.id}, 200); });
+      list.appendChild(b);
+    }
+    const c = document.createElement('button'); c.textContent = 'Close this list';
+    onTap(c, () => list.classList.remove('show')); list.appendChild(c);
+  }
+  onTap($('tabsBtn'), () => { const l = $('tabsList'); if (l.classList.toggle('show')) showTabs(); });
+  onTap($('newTab'), () => browserCall('tab', {new: true}, 300).then(() => $('addrIn').focus()));
+  onTap($('closeTab'), () => browserCall('tab', {close: true}, 300));
+  onTap($('sizeBtn'), () => {
+    phoneSize = !phoneSize; store.set('brPhone', phoneSize ? '1' : '0');
+    $('sizeBtn').textContent = phoneSize ? '🖥 Laptop' : '📱 Phone';
+    sendSize().then(() => soon(100));
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && shotOpen) loadShot(); });
   if (openControl) $('screenBtn').click();
+  else if (openBrowser) $('browserBtn').click();
   poll();
 })();
 </script>

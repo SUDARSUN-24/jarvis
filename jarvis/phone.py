@@ -9,6 +9,7 @@ the user's own signed-in devices (addresses 100.64.0.0/10), so nothing is opened
 """
 from __future__ import annotations
 
+import base64
 import hmac
 import ipaddress
 import json
@@ -114,6 +115,19 @@ def tailscale_https_host(max_age: float = 60) -> str | None:
     return host
 
 
+def power() -> dict | None:
+    """The laptop's battery, so the phone can warn before it sleeps on battery."""
+    try:
+        import psutil
+
+        b = psutil.sensors_battery()
+    except Exception:
+        return None
+    if b is None:
+        return None  # a desktop PC: always plugged in
+    return {"pct": int(round(b.percent)), "plugged": bool(b.power_plugged)}
+
+
 def _qr(url: str) -> str:
     import qrcode
     import qrcode.image.svg
@@ -137,7 +151,7 @@ class PhoneLink:
     """Shared state between Jarvis and the phone page: the chat feed, status, pending yes/no."""
 
     def __init__(self, port: int = 8765, actions: dict | None = None, on_ask=None,
-                 token_file: Path = TOKEN_FILE, name: str = "Jarvis", on_voice=None):
+                 token_file: Path = TOKEN_FILE, name: str = "Jarvis", on_voice=None, browser_view=None):
         self.port = port
         self.actions = actions or {}  # name -> callable, for the quick buttons
         self.on_ask = on_ask or (lambda text, speak: None)
@@ -155,6 +169,15 @@ class PhoneLink:
         self.last_seen = 0.0
         self.remote_enabled = True  # tap/scroll/type on the laptop from the phone's screen view
         self.touched = 0.0  # when the phone last used remote touch
+        self._browser = browser_view  # Jarvis's Chrome tab on the phone (made when first used)
+
+    @property
+    def browser(self):
+        if self._browser is None:
+            from .browserview import BrowserView
+
+            self._browser = BrowserView()
+        return self._browser
 
     # ----- feed -----
     def add(self, who: str, text: str, via: str = "") -> None:
@@ -174,7 +197,8 @@ class PhoneLink:
             msgs = [m for m in self.messages if m["id"] > after][-60:]
             pend = self.pending
         return {"name": self.name, "state": self.state, "status": self.status, "messages": msgs,
-                "confirm": {k: pend[k] for k in ("id", "question", "detail")} if pend else None}
+                "confirm": {k: pend[k] for k in ("id", "question", "detail")} if pend else None,
+                "power": power()}
 
     # ----- yes / no from the phone -----
     def ask_confirm(self, question: str, detail: str, callback) -> str:
@@ -265,9 +289,11 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # keep keys and noise out of the log
         pass
 
-    def _send(self, code: int, body: bytes, ctype: str):
+    def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -337,6 +363,24 @@ class _Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._json({"error": str(e)}, 500)
             return self._send(200, jpg, "image/jpeg")
+        if u.path == "/api/browser/frame":
+            if not self._authed():
+                return
+            if not self.link.remote_enabled:
+                return self._json({"error": "remote touch is switched off"}, 403)
+            q = parse_qs(u.query)
+            try:
+                side = min(max(int((q.get("max") or ["1280"])[0]), 480), 2400)
+                quality = min(max(int((q.get("q") or ["60"])[0]), 30), 90)
+            except ValueError:
+                side, quality = 1280, 60
+            try:
+                jpg, meta = self.link.browser.frame(side, quality)
+            except Exception as e:
+                log.warning("browser view failed: %s", str(e)[:160])
+                return self._json({"error": f"Couldn't show Jarvis's browser: {str(e).splitlines()[0][:120]}"}, 500)
+            info = base64.b64encode(json.dumps(meta, ensure_ascii=False).encode()).decode()
+            return self._send(200, jpg, "image/jpeg", {"X-Info": info})
         self._json({"error": "not found"}, 404)
 
     def do_POST(self):
@@ -392,6 +436,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._json({"error": str(e)}, 500)
             self.link.touched = time.time()
             return self._json({"ok": True})
+        if path.startswith("/api/browser/"):
+            return self._browser_post(path.rsplit("/", 1)[1], body)
         if path == "/api/action":
             fn = self.link.actions.get(str(body.get("name", "")))
             if not fn:
@@ -403,6 +449,47 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._json({"error": str(e)}, 500)
             return self._json({"ok": True, "result": str(result or "Done.")})
         self._json({"error": "not found"}, 404)
+
+    def _browser_post(self, what: str, body: dict):
+        """Using Jarvis's own Chrome tab from the phone (see browserview.py)."""
+        if not self.link.remote_enabled:
+            return self._json({"error": "remote touch is switched off"}, 403)
+        bv = self.link.browser
+        num = lambda k: None if body.get(k) is None else float(body[k])  # noqa: E731
+        try:
+            if what == "pointer":
+                focus = bv.pointer(str(body.get("action", "click")), num("x") or 0, num("y") or 0,
+                                   num("x2"), num("y2"), num("dx"), num("dy"))
+                self.link.touched = time.time()
+                return self._json({"ok": True, "focus": focus})
+            if what == "type":
+                bv.type_text(str(body.get("text", "")))
+            elif what == "key":
+                bv.press(str(body.get("keys", "")))
+            elif what == "go":
+                return self._json({"ok": True, "url": bv.go(str(body.get("url", ""))[:2000])})
+            elif what == "nav":
+                bv.nav(str(body.get("what", "")))
+            elif what == "tab":
+                if body.get("new"):
+                    bv.new_tab(str(body.get("url", "")))
+                elif body.get("close"):
+                    bv.close_tab()
+                else:
+                    bv.switch(str(body.get("id", "")))
+            elif what == "size":
+                bv.set_phone_size(bool(body.get("phone")), int(body.get("w") or 412), int(body.get("h") or 800))
+            elif what == "close":
+                bv.close()
+            else:
+                return self._json({"error": "not found"}, 404)
+        except (ValueError, TypeError) as e:
+            return self._json({"error": str(e)}, 400)
+        except Exception as e:
+            log.warning("browser view %s failed: %s", what, str(e)[:160])
+            return self._json({"error": str(e).splitlines()[0][:160] if str(e) else type(e).__name__}, 500)
+        self.link.touched = time.time()
+        return self._json({"ok": True})
 
     def _voice(self, raw: bytes):
         """A recording from the phone's mic (webm/ogg from Android, mp4 from iPhone)."""
