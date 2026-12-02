@@ -1,3 +1,7 @@
+> **This project was renamed to Vedant and moved.**
+> The current code is at **[SUDARSUN-24/vedant-assistant](https://github.com/SUDARSUN-24/vedant-assistant)** (wake word "Hey Vedant", 146 tests).
+> Case study: https://sudasun.vercel.app/work/vedant. This repository is kept read-only as history.
+
 # Jarvis
 
 A voice assistant for your Windows laptop. Say **"Hey Jarvis"** and talk normally, slang included.
